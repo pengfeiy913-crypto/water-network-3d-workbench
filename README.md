@@ -80,6 +80,65 @@ python server.py --open-browser
 
 ---
 
+## 🧩 上游前置建模技能包（`skills/water-pipe-hydraulics`）
+
+本仓库内置上游前置技能包 [`skills/water-pipe-hydraulics`](./skills/water-pipe-hydraulics/SKILL.md)，用于将管立德（Guanlide）CAD 供水管网 `.dwg` 图纸标准化转化为符合 **交接契约 v2.0** 的管网模型与全动态公式计算书，与下游 3D 工作台无缝衔接，构成从 **CAD 图纸到 3D 交互分析与出图** 的完整端到端工作流：
+
+```text
+CAD 管网图纸 (.dwg)
+  │
+  ▼  1. CAD 只读提取 (skills/water-pipe-hydraulics/scripts/extract_cad_readonly.py)
+        调用 accoreconsole.exe /readonly 无头抽取节点、管段折点、线侧标注、户数与 GCD 高程点
+  │
+  ▼  2. 拓扑与水力建模 (skills/water-pipe-hydraulics/scripts/build_network_model.py)
+        读取极简配置 project_input.json，完成树状拓扑建树、欧拉序编码、TIN 高程插值、户数保真分配与水力求解
+  │
+  ├──▶ 3. 动态公式 Excel 计算书 (skills/water-pipe-hydraulics/scripts/export_excel_book.py)
+  │       同源输出 6 表全动态公式水力计算书（可选 verify_excel_com.py 执行本机 Excel/WPS COM 重算）
+  │
+  ▼  4. 交接契约 v2.0 门禁校验 (skills/water-pipe-hydraulics/scripts/validate_handoff.py)
+        机械执行 17 类硬门禁（拓扑无环、verts 保真、长度口径、欧拉序嵌套、国标壁厚、零流量与 Excel 联动校验）
+        仅当 handoff_check_report.json 返回 status == "PASS" 才准予放行
+  │
+  ▼  5. 3D 水力工作台 (build_workbench_bundle.py → server.py)
+        打包导入 network_model.json 与 raw_cad，启动 3D 地形可视化、实时调参归因、A2/A3 纵断面出图与 1D MOC 水锤校核
+```
+
+### 上游前置建模快速命令
+
+```bash
+# 1. 只读抽取 CAD 图纸要素（绝不修改原 DWG）
+python skills/water-pipe-hydraulics/scripts/extract_cad_readonly.py \
+  --dwg "./demo_cad/network.dwg" --out "./demo_cad/raw_cad"
+
+# 2. 基于配置模板（参考 templates/example_demo_village_input.json）建库 + 导出 6 表动态 Excel + 自动门禁校验
+python skills/water-pipe-hydraulics/scripts/build_network_model.py \
+  --config "./project_input.json" --with-excel
+
+# 3. （Windows 可选）调用本机 Excel / WPS COM 强制重算缓存并执行 JSON + Excel 联合终验
+python skills/water-pipe-hydraulics/scripts/verify_excel_com.py \
+  "./output/demo_village_v1/山区示范村_供水管网水力计算书.xlsx" \
+  --model "./output/demo_village_v1/network_model.json" \
+  --raw-cad "./demo_cad/raw_cad" \
+  --report "./output/demo_village_v1/handoff_check_report.json"
+
+# 4. 打包导入 3D 水力工作台并启动服务
+python build_workbench_bundle.py \
+  --model "./output/demo_village_v1/network_model.json" \
+  --raw-cad "./demo_cad/raw_cad" --name "山区示范村供水管网" \
+  --out "./data/workbench_bundle.json"
+python server.py --open-browser
+```
+
+- **核心文档入口**：
+  - 技能规范与五步 SOP：[`skills/water-pipe-hydraulics/SKILL.md`](./skills/water-pipe-hydraulics/SKILL.md)
+  - 交接契约 v2.0 规范：[`skills/water-pipe-hydraulics/references/handoff_contract_v2.md`](./skills/water-pipe-hydraulics/references/handoff_contract_v2.md)
+  - 工程踩坑与排错手册：[`skills/water-pipe-hydraulics/references/pitfalls.md`](./skills/water-pipe-hydraulics/references/pitfalls.md)
+  - 配置模板与脱敏示例：[`project_input.template.json`](./skills/water-pipe-hydraulics/templates/project_input.template.json) / [`example_demo_village_input.json`](./skills/water-pipe-hydraulics/templates/example_demo_village_input.json)
+  - AI 助手实战提示词与上手指南：[`DSH_DeepSeek提示词_单文件版_v3.md`](./skills/water-pipe-hydraulics/docs/DSH_DeepSeek提示词_单文件版_v3.md) / [`使用说明_DSH版.md`](./skills/water-pipe-hydraulics/docs/使用说明_DSH版.md)
+
+---
+
 ## 目录结构
 
 ```text
@@ -115,6 +174,25 @@ water-network-3d-workbench/
 │   ├── workbench_bundle.json          # 「山区示范村」脱敏演示数据包
 │   ├── projects/registry.json         # 本地项目注册表
 │   └── basemap_cache/.gitkeep         # 底图合成缓存目录（已加入 .gitignore）
+├── skills/                            # 上游前置建模与交接技能包
+│   └── water-pipe-hydraulics/
+│       ├── SKILL.md                   # 五步铁律 SOP 与交接红线说明
+│       ├── docs/                      # AI 单文件提示词与 DSH 版上手指南
+│       │   ├── DSH_DeepSeek提示词_单文件版_v3.md
+│       │   └── 使用说明_DSH版.md
+│       ├── references/                # 交接契约 v2.0、PE100 壁厚表与工程排错手册
+│       │   ├── handoff_contract_v2.md
+│       │   ├── gb_pe100_wall_thickness.md
+│       │   └── pitfalls.md
+│       ├── templates/                 # 极简配置模板与「山区示范村」脱敏示例配置
+│       │   ├── project_input.template.json
+│       │   └── example_demo_village_input.json
+│       └── scripts/                   # 端到端前置建库、出表与硬门禁脚本
+│           ├── extract_cad_readonly.py# AutoCAD 无头只读抽图脚本
+│           ├── build_network_model.py # 配置驱动树状管网建模与水力求解引擎
+│           ├── export_excel_book.py   # 同源 6 表全动态公式计算书生成器
+│           ├── validate_handoff.py    # 交接契约 v2.0 硬门禁校验器
+│           └── verify_excel_com.py    # 本机 Excel/WPS COM 重算与联合终验脚本
 ├── docs/images/                       # 文档配图目录
 └── exports/.gitkeep                   # 导出成果输出目录（已加入 .gitignore）
 ```
