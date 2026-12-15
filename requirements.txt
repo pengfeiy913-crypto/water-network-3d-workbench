@@ -1,0 +1,11 @@
+# 供水管网 3D 水力工作台 v1.7 — Python 依赖清单
+# 首次使用请在本目录命令行执行：pip install -r requirements.txt
+# （若系统使用 py 启动器，可执行：py -3 -m pip install -r requirements.txt）
+
+numpy>=1.24                           # 地形三角网（TIN）、管段几何、卫星底图正射重采样与 1D MOC 水锤数值计算
+Pillow>=9.0                           # 3D/2D 高清卫星底图瓦片拼接、注记合成与本地 GeoTIFF/世界文件解析
+matplotlib>=3.7                       # 管廊带状 Delaunay 三角剖分（Triangulation）构建
+xlsxwriter>=3.1                       # 回灌生成真·全动态公式 Excel 水力计算书 & 4表水锤计算书（含折线图）
+ezdxf>=1.1                            # 纵断面标准 A2/A3 CAD 图纸（DXF/DWG）导出与片区闭合边界 DXF 解析
+shapely>=2.0                          # 片区闭合多边形空间拓扑归属判断（点在多边形内/边界校验）
+pywin32>=306; sys_platform == "win32" # 调用本机 Excel / WPS 表格 COM 执行公式重算与精度门禁校验（Windows 可选）

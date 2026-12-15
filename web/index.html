@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>山区示范村 · 3D 水力工作台 v1.7</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 顶部工程控制台工具栏 -->
+  <header id="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <div class="brand-title" id="brand-title">山区示范村 · 3D 水力工作台</div>
+            <span class="version-badge" id="version-badge">v1.7</span>
+          </div>
+          <div class="brand-sub" id="brand-stats">350节点 / 349管 / 478户</div>
+        </div>
+      </div>
+      <button class="btn btn-accent btn-sm" id="btn-project-switch" title="切换已缓存项目或导入本地 V2 项目">切换/导入项目</button>
+      <div class="mode-badge" id="run-mode-badge" title="基准数据指纹">加载中...</div>
+    </div>
+
+    <div class="topbar-center">
+      <!-- 工况切换 -->
+      <div class="seg-group" id="cond-group" title="切换最高时动水压 / 零流量静水压工况">
+        <button class="seg-btn active" data-cond="dynamic">最高时动水压</button>
+        <button class="seg-btn" data-cond="static">零流量静水压</button>
+      </div>
+
+      <!-- 模式切换 -->
+      <div class="seg-group" id="mode-group" title="校核模式冻结SDR适合归因；设计模式按阈值自动切换SDR11/SDR17">
+        <button class="seg-btn active" data-mode="check">校核模式 (SDR冻结)</button>
+        <button class="seg-btn" data-mode="design">设计模式 (SDR自动)</button>
+      </div>
+
+      <!-- 着色指标 -->
+      <div class="ctrl-inline">
+        <label for="color-metric">着色:</label>
+        <select id="color-metric">
+          <option value="fh">自由水头 (m)</option>
+          <option value="hgl">水压标高 (HGL)</option>
+          <option value="vel">管段流速 (m/s)</option>
+          <option value="de">管径 (De)</option>
+          <option value="sdr">承压等级 (SDR)</option>
+          <option value="wh">水锤风险等级</option>
+        </select>
+        <div class="seg-group fh-mode-seg" id="fh-grad-group" title="切换自由水头分段着色或连续渐变视图">
+          <button class="seg-btn active" data-fhgrad="0">分段</button>
+          <button class="seg-btn" data-fhgrad="1">渐变</button>
+        </div>
+      </div>
+
+      <!-- 视角切换 -->
+      <div class="seg-group" id="view-group">
+        <button class="seg-btn active" data-view="3d">3D 透视</button>
+        <button class="seg-btn" data-view="2d">2D 正交</button>
+        <button class="seg-btn" id="btn-reset-cam" title="重置相机至全网全景">重置视角</button>
+      </div>
+
+      <!-- 3D 操控工具切换 -->
+      <div class="seg-group" id="nav-tool-group" title="切换 3D 左键操控：旋转视角 或 抓手自由拉动平移">
+        <button class="seg-btn active" data-nav="rotate" title="3D: 左键旋转 · 中/右键平移">旋转</button>
+        <button class="seg-btn" data-nav="pan" title="3D抓手: 左键自由拉动平移 · 右键旋转">抓手平移</button>
+      </div>
+
+      <!-- 卫星底图快捷配置入口 -->
+      <button class="btn btn-sm btn-basemap-top" id="btn-open-basemap" title="配置 3D/2D 高清卫星底图（Esri / 第三方 .ovmap / 自定义 XYZ / 本地 GeoTIFF）">🛰 卫星底图</button>
+    </div>
+
+    <div class="topbar-right">
+      <button class="btn btn-warn" id="btn-reset-all" title="清空当前全部参数、减压阀、改径与户数修改">
+        重置改动 <span class="count-pill" id="change-count-pill">0</span>
+      </button>
+      <button class="btn btn-save" id="btn-save-project" title="将当前全部减压阀、管径、户数与全局参数修改保存至工程源文件 (Ctrl+S)">
+        <span id="btn-save-project-label">💾 保存修改</span><span class="save-dirty-dot hidden" id="save-dirty-dot" aria-hidden="true"></span>
+      </button>
+      <button class="btn" id="btn-scenario-io" title="保存方案 JSON / 读取方案 JSON / 服务端存档">方案存取</button>
+      <button class="btn btn-primary" id="btn-export-excel" title="将当前调整方案回灌 V2 模板生成正式 Excel 计算书">一键回灌 Excel</button>
+      <button class="btn btn-accent" id="btn-export-offline" title="打包生成可双击 file:// 离线预览的单文件 HTML">导出离线 HTML</button>
+    </div>
+  </header>
+
+  <!-- 主工作区：左侧 3D/纵断面联动 + 右侧四标签分析与编辑面板 -->
+  <div id="workspace">
+    <!-- 左侧主视口列 -->
+    <div id="left-col">
+      <!-- 上方 65%：Three.js 3D/2D 主视口 -->
+      <section id="viewport-pane">
+        <div id="viewport-3d"></div>
+        <div id="labels-layer"></div>
+
+        <!-- 左上轻悬浮控制条（精简图层与渲染参数，图例已常驻左下独立卡片） -->
+        <aside id="overlay-controls" class="floating-panel">
+          <div class="fp-header">
+            <span>三维图层与显示</span>
+            <button class="icon-btn" id="btn-toggle-overlay" title="折叠/展开控制条">▾</button>
+          </div>
+          <div class="fp-body" id="overlay-body">
+            <!-- 全管路水压着色 vs 改动影响聚光灯 一键切换 -->
+            <div class="spotlight-bar" id="spotlight-bar">
+              <div class="seg-group full-width" id="color-mode-seg" title="一键切换全管路水压着色与改动影响聚光灯">
+                <button class="seg-btn active" data-cmode="full">全管路水压着色</button>
+                <button class="seg-btn" data-cmode="spotlight">改动影响聚光灯</button>
+              </div>
+              <div class="spotlight-meta">
+                <span class="muted-text">着色模式</span>
+                <span class="mini-tag" id="spotlight-tag">无改动</span>
+              </div>
+            </div>
+
+            <!-- 管线粗细倍率 -->
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>管线粗细倍率</span>
+                <strong id="pipe-scale-val">1.8x</strong>
+              </div>
+              <input type="range" id="pipe-scale-slider" min="0.6" max="3.5" step="0.1" value="1.8" />
+            </div>
+
+            <!-- 节点大小倍率 -->
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>节点大小</span>
+                <strong id="node-scale-val">1.0x</strong>
+              </div>
+              <input type="range" id="node-scale-slider" min="0.5" max="2.5" step="0.1" value="1.0" />
+            </div>
+
+            <!-- 高程夸张 -->
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>高程夸张倍率</span>
+                <strong id="z-exag-val">3.5x</strong>
+              </div>
+              <input type="range" id="z-exag-slider" min="1" max="10" step="0.5" value="3.5" />
+            </div>
+
+            <!-- 图层勾选 -->
+            <div class="layer-checks">
+              <div class="layer-basemap-row">
+                <label><input type="checkbox" id="lyr-basemap" /> 卫星底图</label>
+                <button class="btn btn-xs btn-basemap-cfg" id="btn-basemap-config" title="配置在线卫星图源、缩放级别、坐标微调或导入 GeoTIFF">底图配置</button>
+              </div>
+              <div class="basemap-opacity-row" id="basemap-opacity-row">
+                <div class="slider-label">
+                  <span>底图透明度</span>
+                  <strong id="basemap-opacity-val">100%</strong>
+                </div>
+                <input type="range" id="basemap-opacity-slider" min="0.15" max="1.0" step="0.05" value="1.0" />
+              </div>
+              <label><input type="checkbox" id="lyr-grid" checked /> 坐标参考网格 (100/500m)</label>
+              <label><input type="checkbox" id="lyr-tin" checked /> 管廊三角网 (TIN)</label>
+              <label><input type="checkbox" id="lyr-wire" /> TIN 线框</label>
+              <label><input type="checkbox" id="lyr-tin-alpha" checked /> 半透明地形 (防遮挡)</label>
+              <label><input type="checkbox" id="lyr-nodes" checked /> 井室节点</label>
+              <label><input type="checkbox" id="lyr-hazards" checked /> 空间隐患 (<span id="hazard-cnt-lbl">3凸峰/8深谷</span>)</label>
+              <label><input type="checkbox" id="lyr-curtain" checked /> 路径 HGL 立体幕墙</label>
+              <div class="layer-inline-ctrl">
+                <label><input type="checkbox" id="lyr-curtain-ref-head" checked /> 幕墙参考水头线</label>
+                <span class="ref-head-unit-wrap" title="管中心以上参考自由水头高度（m）">
+                  <input type="number" id="curtain-ref-head-input" min="0" max="500" step="1" value="40" />
+                  <span>m</span>
+                </span>
+              </div>
+              <label><input type="checkbox" id="lyr-labels" checked /> 井号标签 (点击即选)</label>
+              <label><input type="checkbox" id="lyr-custom-zones" checked /> 自定义片区边界</label>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 右上轻悬浮全网实时 KPI 摘要条 -->
+        <div id="kpi-strip" class="floating-kpi">
+          <div class="kpi-item">
+            <span class="kpi-k">自由水头范围</span>
+            <span class="kpi-v" id="kpi-fh-range">--</span>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-k">欠压(&lt;16m)</span>
+            <span class="kpi-v" id="kpi-under">--</span>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-k">高压(&gt;70m)</span>
+            <span class="kpi-v" id="kpi-over">--</span>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-k">末端达标/偏高/不足</span>
+            <span class="kpi-v" id="kpi-leaf">--</span>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-k">总流量 / 生效减压</span>
+            <span class="kpi-v" id="kpi-q-prv">--</span>
+          </div>
+        </div>
+
+        <!-- 右上交互式 SVG 指南针罗盘 + 2D 平面旋转控制 -->
+        <div id="compass-widget" class="floating-compass">
+          <button class="compass-btn" id="btn-compass-north" title="点击一键回正北 (0°)">
+            <svg viewBox="0 0 64 64" class="compass-svg" aria-label="指南针罗盘">
+              <circle cx="32" cy="32" r="29" class="compass-ring" />
+              <circle cx="32" cy="32" r="24" class="compass-inner-ring" />
+              <g id="compass-dial" transform="rotate(0 32 32)">
+                <line x1="32" y1="6" x2="32" y2="11" class="compass-tick-major" />
+                <line x1="32" y1="53" x2="32" y2="58" class="compass-tick" />
+                <line x1="6" y1="32" x2="11" y2="32" class="compass-tick" />
+                <line x1="53" y1="32" x2="58" y2="32" class="compass-tick" />
+                <polygon points="32,12 37,32 32,28 27,32" class="compass-needle-n" />
+                <polygon points="32,52 37,32 32,36 27,32" class="compass-needle-s" />
+                <text x="32" y="10.5" text-anchor="middle" class="compass-txt-n">N</text>
+                <text x="32" y="60.5" text-anchor="middle" class="compass-txt-dir">S</text>
+                <text x="58" y="34.5" text-anchor="middle" class="compass-txt-dir">E</text>
+                <text x="6" y="34.5" text-anchor="middle" class="compass-txt-dir">W</text>
+              </g>
+              <circle cx="32" cy="32" r="2.6" class="compass-hub" />
+            </svg>
+            <span class="compass-angle" id="compass-angle">0°</span>
+          </button>
+          <div class="rot2d-bar hidden" id="rot2d-bar" title="2D 平面自由旋转（也可右键水平拖动或按 Q / E 键）">
+            <div class="rot2d-head">
+              <span>2D旋转</span>
+              <strong id="rot2d-val">0°</strong>
+            </div>
+            <input type="range" id="rot2d-slider" min="-180" max="180" step="1" value="0" />
+            <div class="rot2d-btns">
+              <button class="btn btn-sm" id="btn-rot2d-left" title="逆时针旋转 15° (快捷键 Q)">Q -15°</button>
+              <button class="btn btn-sm" id="btn-rot2d-zero" title="一键回正北 0°">正北</button>
+              <button class="btn btn-sm" id="btn-rot2d-right" title="顺时针旋转 15° (快捷键 E)">E +15°</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 左下常驻区：空间隐患告警 + 常驻独立水压颜色图例卡 -->
+        <div class="viewport-bottom-left">
+          <div id="hazard-drawer-wrap" class="floating-hazard">
+            <button class="btn btn-sm btn-danger-outline" id="btn-hazard-list">
+              ⚠ 空间隐患告警 (<span id="hazard-btn-cnt">11</span>)
+            </button>
+            <div class="hazard-popover hidden" id="hazard-popover">
+              <div class="hp-title">沿线空间拓扑隐患（点击聚焦定位）</div>
+              <div class="hp-list" id="hazard-list-body"></div>
+            </div>
+          </div>
+
+          <div id="viewport-legend" class="floating-legend">
+            <div class="legend-head-row">
+              <div class="legend-title" id="legend-title">动水压 · 自由水头 (m)</div>
+              <button class="btn btn-sm legend-custom-btn" id="btn-legend-palette" title="展开/收起各水压档位自定义配色设置">自定义配色</button>
+            </div>
+            <div class="legend-items" id="legend-items"></div>
+            <div class="legend-palette-editor hidden" id="legend-palette-editor">
+              <div class="palette-grid" id="legend-palette-grid"></div>
+              <div class="palette-actions">
+                <button class="btn btn-sm" id="btn-fh-reset-default" title="恢复默认绿/深绿/黄/红配色">恢复默认</button>
+                <button class="btn btn-sm" id="btn-fh-preset-warm" title="切换为旧版琥珀黄→橙红→鲜红→深紫红暖红阶配色">暖红阶预设</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右下卫星底图版权署名条（开启底图时显示） -->
+        <div id="basemap-attribution" class="floating-basemap-attr hidden"></div>
+
+        <!-- 右下操控提示条 -->
+        <div id="viewport-nav-hint" class="floating-nav-hint">3D: 左键旋转 · 中/右键拉动平移 · 滚轮缩放</div>
+
+        <!-- 纵断面 ↔ 3D 实时彩色联动标线浮标 -->
+        <div id="prof-cursor-3d-tag" class="prof-3d-tag hover hidden"></div>
+        <div id="prof-lock-3d-tag" class="prof-3d-tag lock hidden"></div>
+
+        <!-- 水锤段 3D 联动标注浮标 -->
+        <div id="wh-valve-3d-tag" class="prof-3d-tag wh-valve hidden"></div>
+        <div id="wh-max-3d-tag" class="prof-3d-tag wh-max hidden"></div>
+        <div id="wh-min-3d-tag" class="prof-3d-tag wh-min hidden"></div>
+
+        <!-- 灵敏度模式退出提示条 -->
+        <div id="sensitivity-banner" class="floating-banner hidden">
+          <span id="sensitivity-banner-text">解析灵敏度热力图已开启</span>
+          <button class="btn btn-sm" id="btn-exit-sensitivity">退出热力图</button>
+        </div>
+
+        <!-- 水锤段 3D 聚焦退出提示条 -->
+        <div id="wh-focus-banner" class="floating-banner wh-banner hidden">
+          <span id="wh-focus-banner-text">水锤段 3D 聚焦已开启</span>
+          <button class="btn btn-sm" id="btn-exit-wh-focus">退出水锤段聚焦</button>
+        </div>
+
+        <!-- 悬停 Tooltip -->
+        <div id="hover-tooltip" class="tooltip hidden"></div>
+
+        <!-- 3D 节点右键快捷菜单 -->
+        <div id="node-context-menu" class="node-context-menu hidden" role="menu">
+          <div class="ncm-header" id="ncm-title">节点 --</div>
+          <button class="ncm-item" id="ncm-set-target" role="menuitem">📍 设为幕墙/纵断面终点</button>
+          <button class="ncm-item" id="ncm-focus-node" role="menuitem">🎯 聚焦定位此节点</button>
+        </div>
+      </section>
+
+      <!-- 可拖拽水平分隔条 -->
+      <div id="split-h" title="上下拖动调整 3D 视口与纵断面高度比例"></div>
+
+      <!-- 下方 35%：联动 2D 工程纵断面图 / 水锤瞬态双图可视化 -->
+      <section id="profile-pane">
+        <div class="profile-header">
+          <div class="bottom-view-switch">
+            <div class="seg-group" id="bottom-view-tabs" title="切换工程纵断面图与 MOC 水锤瞬态双图分析视图">
+              <button class="seg-btn active" data-bview="profile">工程纵断面</button>
+              <button class="seg-btn" data-bview="wh_moc">
+                水锤瞬态曲线 (MOC)<span class="bview-dot hidden" id="bview-wh-dot"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="profile-header-slot" id="profile-header-prof">
+            <div class="profile-title-group">
+              <span class="profile-title" id="profile-title">纵断面：JSFM-1 → --</span>
+              <div class="leaf-select-wrap" title="快速切换全网任意最末端节点纵断面（按当前自由水头从低到高排序）">
+                <label for="leaf-selector">最末端:</label>
+                <select id="leaf-selector"></select>
+              </div>
+              <span class="profile-meta" id="profile-meta">--</span>
+            </div>
+            <div class="profile-actions">
+              <button class="btn btn-primary btn-sm" id="btn-prof-dwg-modal" title="打开标准纵断面 CAD/DWG 成图设置（支持全网成套 A2/A3 与自定义比例）">生成纵断面 DWG</button>
+              <button class="btn btn-sm" id="btn-bottlenecks" title="查看当前路径按每延米水损（水力坡降）排序的 Top 5 瓶颈管段">Top5瓶颈</button>
+              <button class="btn btn-sm" id="btn-prof-json" title="导出当前纵断面完整数据 JSON">JSON</button>
+              <button class="btn btn-sm" id="btn-prof-csv" title="导出当前纵断面桩号高程水压表 CSV">CSV</button>
+            </div>
+          </div>
+
+          <div class="profile-header-slot hidden" id="profile-header-wh">
+            <div class="profile-title-group">
+              <span class="profile-title" id="wh-chart-title">水锤瞬态：尚未运行 MOC</span>
+              <span class="mini-tag hidden" id="wh-chart-verdict-tag">--</span>
+              <span class="profile-meta" id="wh-chart-meta">请在右侧【水锤计算】页选择阀间段并运行 MOC 仿真</span>
+            </div>
+            <div class="profile-actions">
+              <button class="btn btn-accent btn-sm" id="btn-wh-chart-focus3d" title="在 3D 视口高亮聚焦当前水锤段与极值点">3D聚焦本段</button>
+              <button class="btn btn-primary btn-sm" id="btn-wh-chart-export" title="导出 GB/T 50265-2022 正式水锤计算书 Excel">导出水锤计算书 Excel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-canvas-wrap" id="profile-canvas-wrap">
+          <canvas id="profile-canvas"></canvas>
+          <div id="profile-readout" class="profile-readout hidden"></div>
+          <div id="bottleneck-popover" class="bottleneck-popover hidden">
+            <div class="bp-head">
+              <span>当前路径 Top 5 每延米水损（水力坡降）瓶颈管段（点击定位 3D）</span>
+              <button class="icon-btn" id="btn-close-bottlenecks">✕</button>
+            </div>
+            <div id="bottleneck-body"></div>
+          </div>
+        </div>
+
+        <div class="wh-charts-wrap hidden" id="wh-charts-wrap">
+          <div class="wh-charts-empty" id="wh-charts-empty">
+            <div>
+              <strong>尚未生成 MOC 水锤瞬态曲线</strong>
+              <p class="muted-text mt-4">请在右侧 <strong>【水锤计算】</strong> 面板选择“上游阀门井 → 下游操作阀门井”或点击排查列表任意阀间段，运行 MOC 特征线法仿真。</p>
+            </div>
+          </div>
+          <div class="wh-chart-panel wh-chart-env" id="wh-env-panel">
+            <div class="wh-chart-subhead">
+              <span>沿程瞬态压力包络纵断面 H_max(x) / H_min(x)</span>
+              <span class="wh-chart-legend-mini">
+                <i class="lg-line lg-red"></i>最高包络
+                <i class="lg-line lg-cyan"></i>最低包络
+                <i class="lg-line lg-dash-blue"></i>稳态HGL
+                <i class="lg-line lg-pn"></i>PN红线
+                <i class="lg-line lg-neg4"></i>-4m线
+              </span>
+            </div>
+            <div class="wh-canvas-box" id="wh-env-box">
+              <canvas id="wh-env-canvas"></canvas>
+              <div id="wh-env-readout" class="profile-readout hidden"></div>
+            </div>
+          </div>
+          <div class="wh-chart-panel wh-chart-ts" id="wh-ts-panel">
+            <div class="wh-chart-subhead">
+              <span>操作阀门井压力-时间过程线 H(t) &amp; 开度 τ(t)</span>
+              <span class="wh-chart-legend-mini">
+                <i class="lg-line lg-red"></i>阀口fh(t)
+                <i class="lg-line lg-amber"></i>开度τ(t)
+                <i class="lg-line lg-cyan"></i>相长Tr
+              </span>
+            </div>
+            <div class="wh-canvas-box" id="wh-ts-box">
+              <canvas id="wh-ts-canvas"></canvas>
+              <div id="wh-ts-readout" class="profile-readout hidden"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 右侧 4 标签工程分析与参数编辑面板 -->
+    <aside id="right-panel">
+      <nav class="tab-bar" id="right-tabs">
+        <button class="tab-btn active" data-tab="attribution">影响归因</button>
+        <button class="tab-btn" data-tab="editor">节点/管段</button>
+        <button class="tab-btn" data-tab="zones">片区管理</button>
+        <button class="tab-btn" data-tab="waterhammer">水锤计算</button>
+      </nav>
+
+      <!-- Tab 1: 影响归因 -->
+      <div class="tab-pane active" id="tab-attribution">
+        <!-- 无改动时的灵敏度引导区 -->
+        <div id="attr-empty-state" class="card">
+          <div class="card-title">当前处于 V2 基准态（无参数改动）</div>
+          <p class="muted-text">
+            在 <strong>【节点/管段】</strong> 中调整起点水压、加装减压阀、改管径或调整户数后，此处将自动执行
+            <strong>Shapley 精确因果归因</strong> 并按片区统计受影响户数与状态翻转。
+          </p>
+          <div class="divider"></div>
+          <div class="card-subtitle">基线解析灵敏度热力图 (∂h / ∂户)</div>
+          <p class="muted-text">选中任意节点，一键计算该节点增减用水户数时对全网各片区的水头梯度（生效减压阀自动截断下游）：</p>
+          <div class="row-actions">
+            <button class="btn btn-primary btn-sm" id="btn-run-sensitivity">对当前选中节点开启灵敏度热力图</button>
+          </div>
+          <div id="sensitivity-table-wrap" class="mt-8 hidden"></div>
+        </div>
+
+        <!-- 有改动时的完整归因分析区 -->
+        <div id="attr-active-state" class="hidden">
+          <div class="card">
+            <div class="card-head-row">
+              <span class="card-title">全网改动影响汇总</span>
+              <span class="mini-tag tag-info" id="attr-method-badge">--</span>
+            </div>
+            <div class="stat-grid-3" id="attr-summary-grid"></div>
+            <div class="flip-pills" id="attr-flip-pills"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">改动组贡献拆解 (Shapley 归因)</div>
+            <div class="table-scroll" id="attr-groups-table"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head-row">
+              <span class="card-title">片区户数级影响明细</span>
+              <select id="attr-zone-layer" class="select-sm">
+                <option value="pressure_zones">压力分区</option>
+                <option value="topo_branches">拓扑支线</option>
+                <option value="custom_zones">自定义片区</option>
+              </select>
+            </div>
+            <div class="table-scroll" id="attr-zones-table"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">离散状态翻转明细 (SDR / PRV / 达标)</div>
+            <div id="attr-flips-detail" class="flips-detail"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: 节点与管段编辑 -->
+      <div class="tab-pane" id="tab-editor">
+        <!-- 快速搜索定位 -->
+        <div class="card">
+          <div class="card-title">快速节点/支线定位</div>
+          <div class="search-wrap">
+            <input type="text" id="node-search-input" placeholder="输入井号如 JSFM-1、JS-116、JSPQ-7..." autocomplete="off" />
+            <div id="node-search-results" class="search-dropdown hidden"></div>
+          </div>
+        </div>
+
+        <!-- 全局参数 -->
+        <div class="card">
+          <div class="card-head-row collapsible-head" id="global-params-toggle">
+            <span class="card-title">全局水力参数</span>
+            <span class="muted-text">点击展开/折叠 ▾</span>
+          </div>
+          <div id="global-params-body" class="form-grid-2 mt-6">
+            <div class="field">
+              <label>起点水压标高 (m)</label>
+              <input type="number" step="0.1" id="gp-start-hgl" />
+            </div>
+            <div class="field">
+              <label>海曾-威廉 Ch</label>
+              <input type="number" step="1" id="gp-ch" />
+            </div>
+            <div class="field">
+              <label>管顶覆土 (m)</label>
+              <input type="number" step="0.1" id="gp-cover" />
+            </div>
+            <div class="field">
+              <label>时变化系数 Kh</label>
+              <input type="number" step="0.05" id="gp-kh" />
+            </div>
+            <div class="field">
+              <label>SDR11 切换阈值 (m)</label>
+              <input type="number" step="1" id="gp-pthresh" />
+            </div>
+            <div class="field">
+              <label>局部水损系数</label>
+              <input type="number" step="0.01" id="gp-local-coeff" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 选中节点编辑 -->
+        <div class="card" id="node-edit-card">
+          <div class="card-head-row">
+            <span class="card-title">选中节点：<strong id="ed-node-title">--</strong></span>
+            <span class="mini-tag" id="ed-node-well">--</span>
+          </div>
+          <div class="kv-grid" id="ed-node-kv"></div>
+
+          <div class="divider"></div>
+          <div class="card-subtitle">节点减压设施配置</div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label>减压类型</label>
+              <select id="ed-prv-mode">
+                <option value="none">无 (直通)</option>
+                <option value="fixed_outlet">定出口自由水头 (推荐)</option>
+                <option value="fixed_drop">固定压降 (兼容V2)</option>
+                <option value="break_tank">减压池 (距地水面高)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label id="ed-prv-val-label">设定值 (m)</label>
+              <input type="number" step="0.5" id="ed-prv-val" value="30" />
+            </div>
+          </div>
+          <div class="row-actions mt-6">
+            <button class="btn btn-primary btn-sm" id="btn-apply-prv">应用减压配置</button>
+            <button class="btn btn-sm" id="btn-clear-prv">移除减压</button>
+            <span class="mini-tag" id="ed-prv-status-tag">未设减压</span>
+          </div>
+          <div class="muted-text mt-4" id="ed-prv-readout"></div>
+
+          <div class="divider"></div>
+          <div class="card-subtitle">节点供水户数微调</div>
+          <div class="hh-edit-row">
+            <input type="number" min="0" step="1" id="ed-node-hh" />
+            <button class="btn btn-sm" id="btn-hh-minus">-1</button>
+            <button class="btn btn-sm" id="btn-hh-plus">+1</button>
+            <button class="btn btn-sm" id="btn-hh-plus5">+5</button>
+            <button class="btn btn-sm" id="btn-hh-reset">恢复基准</button>
+          </div>
+          <div class="row-actions mt-8">
+            <button class="btn btn-sm" id="btn-set-profile-target">设为幕墙/纵断面终点</button>
+            <button class="btn btn-sm" id="btn-node-sensitivity">查看解析灵敏度</button>
+          </div>
+
+          <div class="divider"></div>
+          <!-- 严格仅阀门井节点显示阀门启闭水锤操作入口 -->
+          <div id="ed-node-wh-valve-card" class="wh-node-card hidden">
+            <div class="card-head-row">
+              <span class="card-subtitle wh-node-title">阀门启闭水锤分析（GB/T 50265-2022）</span>
+              <span class="mini-tag tag-wh">阀门井</span>
+            </div>
+            <div class="muted-text mt-4" id="ed-node-wh-meta">--</div>
+            <div class="row-actions mt-6">
+              <button class="btn btn-primary btn-sm" id="btn-node-set-wh-valve">设为操作阀门(关/开阀)</button>
+              <button class="btn btn-accent btn-sm" id="btn-node-set-wh-up">设为水锤段起点</button>
+            </div>
+          </div>
+          <div id="ed-node-wh-nonvalve-note" class="wh-nonvalve-note hidden">
+            非阀门井节点（无阀门启闭水锤操作，仅阀门井支持）
+          </div>
+        </div>
+
+        <!-- 选中管段编辑 -->
+        <div class="card" id="pipe-edit-card">
+          <div class="card-head-row">
+            <span class="card-title">选中管段：<strong id="ed-pipe-title">--</strong></span>
+            <span class="mini-tag" id="ed-pipe-line">--</span>
+          </div>
+          <div class="kv-grid" id="ed-pipe-kv"></div>
+          <div class="divider"></div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label>公称外径 De (PE100)</label>
+              <select id="ed-pipe-de">
+                <option value="32">De32</option>
+                <option value="40">De40</option>
+                <option value="50">De50</option>
+                <option value="63">De63</option>
+                <option value="75">De75</option>
+                <option value="90">De90</option>
+                <option value="110">De110</option>
+                <option value="125">De125</option>
+                <option value="140">De140</option>
+                <option value="160">De160</option>
+                <option value="180">De180</option>
+                <option value="200">De200</option>
+                <option value="225">De225</option>
+                <option value="250">De250</option>
+                <option value="280">De280</option>
+                <option value="315">De315</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>手动指定 SDR</label>
+              <select id="ed-pipe-sdr">
+                <option value="">自动 (遵循当前模式)</option>
+                <option value="SDR17">SDR17 (1.0 MPa)</option>
+                <option value="SDR11">SDR11 (1.6 MPa)</option>
+                <option value="SDR13.6">SDR13.6 (1.25 MPa)</option>
+                <option value="SDR21">SDR21 (0.8 MPa)</option>
+                <option value="SDR26">SDR26 (0.6 MPa)</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-actions mt-6">
+            <button class="btn btn-primary btn-sm" id="btn-apply-pipe">应用管段改动</button>
+            <button class="btn btn-sm" id="btn-apply-branch-de" title="将所选管径批量应用至该支线全部管段">批量应用到本支线</button>
+          </div>
+          <label class="switch-row mt-6">
+            <input type="checkbox" id="chk-pipe-wh-sel" />
+            <span>加入水锤初筛手动勾选管段集合</span>
+          </label>
+        </div>
+
+        <!-- 当前全部改动清单 -->
+        <div class="card">
+          <div class="card-head-row">
+            <span class="card-title">当前已做改动清单</span>
+            <span class="mini-tag" id="active-edits-cnt">0 项</span>
+          </div>
+          <div id="active-edits-list" class="edits-list"></div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 片区管理 -->
+      <div class="tab-pane" id="tab-zones">
+        <div class="card">
+          <div class="card-head-row">
+            <span class="card-title">三层片区视图</span>
+            <button class="btn btn-sm" id="btn-clear-zone-hl">清除片区高亮</button>
+          </div>
+          <div class="seg-group full-width mt-6" id="zone-layer-tabs">
+            <button class="seg-btn active" data-zlayer="pressure_zones">压力分区</button>
+            <button class="seg-btn" data-zlayer="topo_branches">拓扑支线</button>
+            <button class="seg-btn" data-zlayer="custom_zones">导入自定义片区</button>
+          </div>
+          <p class="muted-text mt-6">点击片区名称可直接内联重命名；点击定位图标聚焦 3D 区域；勾选可在 3D 中高亮筛选。</p>
+          <div id="zones-list-wrap" class="zones-list mt-6"></div>
+        </div>
+
+        <!-- DWG/DXF 导入自定义片区预留 -->
+        <div class="card">
+          <div class="card-title">导入 DWG/DXF 原坐标曲线片区 (预留接口)</div>
+          <p class="muted-text">
+            支持从原工程坐标系的 <code>.dxf</code>（闭合 LWPOLYLINE / POLYLINE）或 <code>.json</code> 多边形文件导入自定义片区，并在 3D 场景中叠加绘制边界线。
+          </p>
+          <div class="form-grid-2 mt-6">
+            <div class="field">
+              <label>选择 .dxf / .json 文件</label>
+              <input type="file" id="zone-import-file" accept=".dxf,.json" />
+            </div>
+            <div class="field">
+              <label>DXF 图层过滤 (可选)</label>
+              <input type="text" id="zone-import-layer" placeholder="留空识别全部闭合曲线" />
+            </div>
+          </div>
+          <div class="row-actions mt-6">
+            <button class="btn btn-primary btn-sm" id="btn-import-zones">上传并解析片区多边形</button>
+          </div>
+          <div id="zone-import-msg" class="muted-text mt-4"></div>
+        </div>
+      </div>
+
+      <!-- Tab 4: 水锤计算 (GB/T 50265-2022 MOC 过渡过程 + 茹科夫斯基初筛) -->
+      <div class="tab-pane" id="tab-waterhammer">
+        <!-- 主区 1：阀门井 → 阀门井水锤段选择 & 全网排查 -->
+        <div class="card wh-primary-card">
+          <div class="card-head-row">
+            <span class="card-title">阀门井→阀门井 MOC 水锤段</span>
+            <button class="btn btn-sm" id="btn-wh-focus-3d" title="在 3D 视口高亮聚焦当前阀间水锤段并退灰非本段管网">3D水锤段聚焦</button>
+          </div>
+          <div class="muted-text mt-4">依据 GB/T 50265-2022，仅阀门井支持阀门启闭瞬态分析</div>
+          <div class="form-grid-2 mt-6">
+            <div class="field">
+              <label for="wh-up-valve">上游阀门井 (<span id="wh-vw-count">0</span>座)</label>
+              <select id="wh-up-valve"></select>
+            </div>
+            <div class="field">
+              <label for="wh-down-valve">下游操作阀门井 (拓扑可达)</label>
+              <select id="wh-down-valve"></select>
+            </div>
+          </div>
+          <div class="wh-seg-meta-bar mt-6" id="wh-seg-meta-bar">
+            <div class="wh-meta-cell"><span>总长 L</span><strong id="wh-seg-len">--</strong></div>
+            <div class="wh-meta-cell"><span>串联管段</span><strong id="wh-seg-pipes">--</strong></div>
+            <div class="wh-meta-cell"><span>精确相长 Tr</span><strong id="wh-seg-tr">--</strong></div>
+            <div class="wh-meta-cell"><span>阀口流速/流量</span><strong id="wh-seg-vq">--</strong></div>
+          </div>
+
+          <div class="divider"></div>
+          <div class="card-head-row">
+            <span class="card-subtitle" style="margin-bottom:0;">全网相邻阀间水锤排查</span>
+            <button class="btn btn-accent btn-sm" id="btn-wh-screen-all" title="对全网全部相邻阀门井段批量运行 1D MOC 排查并按风险排序">全网阀间排查</button>
+          </div>
+          <div class="wh-batch-ctrl-bar mt-6">
+            <div class="wh-batch-ts-group">
+              <label for="wh-batch-ts-input" title="设置全网统一关阀时间 Ts（0.5 ~ 120 s），按此时间批量重算全部相邻阀间段">全网统一关阀时间 Ts (s)</label>
+              <input type="number" id="wh-batch-ts-input" min="0.5" max="120" step="0.5" value="3.0" />
+            </div>
+            <div class="wh-batch-btn-row">
+              <button class="btn btn-primary btn-sm" id="btn-wh-batch-run" title="按上方全网统一关阀时间 Ts 批量重算全网全部阀间段">按此时间批量重算</button>
+              <button class="btn btn-accent btn-sm" id="btn-wh-net-mintime" title="反算全网满足 GB/T 50265-2022 规范的统一最短安全关闭时间">反算全网最短关闭时间</button>
+            </div>
+          </div>
+          <div class="wh-filter-bar mt-6" id="wh-seg-filter-group">
+            <button class="wh-filter-pill active" data-whf="all">全部 <span id="wh-cnt-all">0</span></button>
+            <button class="wh-filter-pill pill-danger" data-whf="fail">不满足 <span id="wh-cnt-fail">0</span></button>
+            <button class="wh-filter-pill pill-warn" data-whf="warn">预警 <span id="wh-cnt-warn">0</span></button>
+            <button class="wh-filter-pill pill-ok" data-whf="pass">满足 <span id="wh-cnt-pass">0</span></button>
+          </div>
+          <div id="wh-net-mintime-box" class="wh-net-mintime-box hidden mt-6"></div>
+          <div id="wh-seg-batch-summary" class="muted-text mt-4">点击“全网阀间排查”或“按此时间批量重算”扫描全部相邻阀门井段（点击任意行自动 3D 聚焦并求解 MOC）</div>
+          <div class="table-scroll wh-seg-table-scroll" id="wh-seg-table"></div>
+        </div>
+
+        <!-- 主区 2：阀门启闭规律与防护参数 -->
+        <div class="card">
+          <div class="card-title">阀门启闭规律与防护措施 (10.4.2~10.4.4条)</div>
+
+          <div class="field mt-6">
+            <label>阀门操作类型</label>
+            <div class="seg-group full-width" id="wh-op-group">
+              <button class="seg-btn active" data-op="close">关闭阀门（关阀水锤）</button>
+              <button class="seg-btn" data-op="open">开启阀门（开阀降压波）</button>
+            </div>
+          </div>
+
+          <div class="field mt-6">
+            <label>启闭规律</label>
+            <div class="seg-group full-width" id="wh-closure-group">
+              <button class="seg-btn active" data-cm="linear">单阶段线性</button>
+              <button class="seg-btn" data-cm="two_stage">两阶段缓闭阀 (10.4.4条)</button>
+            </div>
+          </div>
+
+          <div class="form-grid-2 mt-6 hidden" id="wh-two-stage-wrap">
+            <div class="field">
+              <label for="wh-stage1-ratio">快关时段占比 (%)</label>
+              <input type="number" id="wh-stage1-ratio" min="5" max="95" step="5" value="30" />
+            </div>
+            <div class="field">
+              <label for="wh-stage1-tau">转折开度 τ1 (% · 约70°)</label>
+              <input type="number" id="wh-stage1-tau" min="5" max="95" step="5" value="30" />
+            </div>
+          </div>
+
+          <div class="field mt-6">
+            <div class="wh-time-head">
+              <label for="wh-action-time" id="wh-action-time-label">关阀总历时 Ts (s)</label>
+              <span class="mini-tag tag-info" id="wh-hammer-type-badge">--</span>
+            </div>
+            <div class="wh-time-row">
+              <input type="number" id="wh-action-time" min="0.1" max="120" step="0.1" value="3.0" />
+              <input type="range" id="wh-action-time-slider" min="0.5" max="60" step="0.5" value="3.0" />
+            </div>
+          </div>
+
+          <div class="form-grid-2 mt-6">
+            <div class="field">
+              <label for="wh-rated-pressure" title="留空自动按各断面自身稳态工作压力(重力/阀间模式)校核；填写则按指定水泵额定压力执行 1.5×P_rated 校核">额定工作压力 P_rated (m)</label>
+              <input type="number" id="wh-rated-pressure" min="1" step="1" placeholder="留空按各断面稳态压力校核" />
+            </div>
+            <div class="field" id="wh-relief-set-field">
+              <label for="wh-relief-set" title="留空自动按 min(1.3×P_rated, 0.9×PN) 取值">泄压阀起跳水头 (m)</label>
+              <input type="number" id="wh-relief-set" min="1" step="1" placeholder="留空自动计算" disabled />
+            </div>
+          </div>
+
+          <div class="wh-prot-checks mt-6">
+            <label class="switch-row">
+              <input type="checkbox" id="wh-air-valve" />
+              <span>启用复合式空气阀/真空破坏阀（防负压断流，阈值 -1.5m）</span>
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" id="wh-relief-valve" />
+              <span>启用水锤泄压阀（超压削峰）</span>
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" id="wh-compare-prot" checked />
+              <span>同图对比“防护前 vs 防护后”（缓闭或防护阀生效时）</span>
+            </label>
+          </div>
+
+          <div class="wh-action-grid mt-8">
+            <button class="btn btn-primary btn-sm" id="btn-wh-run-moc">运行 MOC 水锤计算</button>
+            <button class="btn btn-accent btn-sm" id="btn-wh-seg-mintime" title="反算当前阀间段满足 GB/T 50265-2022 规范的最短安全关闭时间（线性 vs 两阶段缓闭）">反算本段最短时间</button>
+            <button class="btn btn-sm" id="btn-wh-open-charts">打开双图分析视图</button>
+            <button class="btn btn-sm" id="btn-wh-export-report">导出水锤计算书 Excel</button>
+            <button class="btn btn-sm wh-btn-span2" id="btn-wh-export-moc-json">导出 MOC JSON</button>
+          </div>
+          <div id="wh-seg-mintime-box" class="wh-seg-mintime-box hidden mt-6"></div>
+        </div>
+
+        <!-- 主区 3：GB/T 50265-2022 规范校核结果卡片 -->
+        <div class="card" id="wh-moc-result-card">
+          <div class="card-head-row">
+            <span class="card-title">GB/T 50265-2022 规范校核结果</span>
+            <span class="mini-tag" id="wh-moc-verdict-badge">待计算</span>
+          </div>
+          <div id="wh-moc-rated-source" class="wh-rated-source-sub hidden mt-4"></div>
+          <div id="wh-moc-empty-hint" class="muted-text mt-6">
+            选择阀间水锤段并点击 <strong>“运行 MOC 水锤计算”</strong>，将自动校核 1.5×P_rated、管材 PN、-4.0m/-2.0m 负压及海拔修正零水柱断裂红线。
+          </div>
+          <div id="wh-moc-result-body" class="hidden">
+            <div class="wh-verdict-row mt-6">
+              <span class="mini-tag tag-info" id="wh-moc-type-badge">--</span>
+              <span class="muted-text" id="wh-moc-elapsed">--</span>
+            </div>
+            <div class="stat-grid-3 mt-6" id="wh-moc-metrics-grid"></div>
+            <div class="wh-compare-box hidden mt-6" id="wh-moc-compare-box"></div>
+            <div class="divider"></div>
+            <div class="card-subtitle">规范红线逐条校核清单</div>
+            <div class="wh-checks-list" id="wh-moc-checks-list"></div>
+            <div class="divider"></div>
+            <div class="card-subtitle">工程防护诊断与建议</div>
+            <div class="wh-recs-list" id="wh-moc-recs"></div>
+          </div>
+        </div>
+
+        <!-- 可折叠子区：原有全网/路径/勾选管段茹科夫斯基初筛 + 导出 MOC JSON -->
+        <div class="card">
+          <div class="card-head-row collapsible-head" id="wh-legacy-toggle">
+            <span class="card-title">全网/路径 茹科夫斯基初筛 &amp; 物理参数</span>
+            <span class="muted-text" id="wh-legacy-toggle-txt">点击展开 ▸</span>
+          </div>
+          <div id="wh-legacy-body" class="hidden">
+            <div class="form-grid-2 mt-6">
+              <div class="field">
+                <label>分析范围</label>
+                <select id="wh-scope">
+                  <option value="whole_network">全网整体 (349管段)</option>
+                  <option value="path_to_node">仅当前选中路径</option>
+                  <option value="selected_pipes">手动勾选管段集合</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>初筛包关阀时间 Tc (s)</label>
+                <input type="number" step="0.5" min="0.5" id="wh-tclose" value="5.0" />
+              </div>
+              <div class="field">
+                <label>管材弹性模量 Ep (MPa)</label>
+                <input type="number" step="50" min="100" id="wh-ep" value="1000" />
+              </div>
+              <div class="field">
+                <label>水体体积模量 Kw (GPa)</label>
+                <input type="number" step="0.05" min="0.5" id="wh-kw" value="2.1" />
+              </div>
+            </div>
+            <div class="row-actions mt-6" id="wh-manual-bar">
+              <span class="muted-text">已手动勾选：<strong id="wh-sel-cnt">0</strong> 条管段</span>
+              <button class="btn btn-sm" id="btn-wh-add-path">加入当前路径</button>
+              <button class="btn btn-sm" id="btn-wh-clear-sel">清空勾选</button>
+            </div>
+            <div class="stat-grid-3 mt-8" id="wh-summary-grid"></div>
+            <div class="row-actions mt-8">
+              <button class="btn btn-primary btn-sm" id="btn-export-moc">一键导出水锤 MOC 标准输入包 JSON</button>
+            </div>
+            <div class="divider"></div>
+            <div class="card-subtitle">高风险水锤管段排行榜 (Top 10 · 点击聚焦)</div>
+            <div class="table-scroll" id="wh-risk-table"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 切换 / 导入项目弹窗 -->
+  <div id="modal-projects" class="modal-backdrop hidden">
+    <div class="modal-box modal-box-lg">
+      <div class="modal-head">
+        <span>切换 / 导入水力工程项目（交接契约 v2.0 严格门禁）</span>
+        <button class="icon-btn" id="btn-close-projects">✕</button>
+      </div>
+      <div class="modal-body proj-modal-body">
+        <!-- 区块 A：已缓存与自动发现的本地项目 -->
+        <div class="proj-section">
+          <div class="card-head-row">
+            <span class="card-subtitle">已缓存项目 &amp; 自动发现本地 V2 项目</span>
+            <button class="btn btn-sm" id="btn-proj-refresh">刷新列表</button>
+          </div>
+          <div id="proj-cached-list" class="proj-list"></div>
+          <div class="card-subtitle mt-8">自动发现的 output/ 下本地 V2 项目</div>
+          <div id="proj-discovered-list" class="proj-list"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- 区块 B：按本地文件夹路径导入 -->
+        <div class="proj-section">
+          <div class="card-subtitle">按本地文件夹路径导入</div>
+          <div class="form-grid-2 mt-4">
+            <div class="field" style="grid-column: 1 / -1;">
+              <label>项目目录路径或 network_model.json 路径</label>
+              <input type="text" id="proj-dir-path" placeholder="例如：D:\水力计算项目\XX村_水力计算_v2" />
+            </div>
+            <div class="field">
+              <label>项目显示名 (可选)</label>
+              <input type="text" id="proj-dir-name" placeholder="留空自动识别目录名" />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button class="btn btn-primary btn-sm" id="btn-proj-import-dir">导入并切换</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- 区块 C：直接选择本地文件上传导入 -->
+        <div class="proj-section">
+          <div class="card-subtitle">直接选择本地文件上传导入</div>
+          <div class="form-grid-2 mt-4">
+            <div class="field">
+              <label>network_model.json (必选)</label>
+              <input type="file" id="proj-file-model" accept=".json" />
+            </div>
+            <div class="field">
+              <label>项目名称</label>
+              <input type="text" id="proj-files-name" placeholder="例如：示范村供水管网 V2" />
+            </div>
+            <div class="field">
+              <label>gcd.tsv 地形高程点 (可选)</label>
+              <input type="file" id="proj-file-gcd" accept=".tsv,.txt,.csv" />
+            </div>
+            <div class="field">
+              <label>pipes.jsonl 管线折点 (可选)</label>
+              <input type="file" id="proj-file-pipes" accept=".jsonl,.json,.txt" />
+            </div>
+          </div>
+          <div class="row-actions mt-6">
+            <button class="btn btn-accent btn-sm" id="btn-proj-import-files">上传并构建 3D 工作台</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- 区块 D：交接契约 v2.0 严格门禁选项 -->
+        <div class="proj-section">
+          <label class="handoff-legacy-opt" for="proj-allow-legacy">
+            <input type="checkbox" id="proj-allow-legacy" />
+            <span class="handoff-legacy-text">
+              <span class="handoff-legacy-title">允许旧版 V1 模型兼容降级导入（不推荐）</span>
+              <span class="handoff-legacy-desc">默认启用交接契约 v2.0 严格门禁；仅当导入历史旧版模型时勾选，缺失户数/参数将按默认值补齐并标记为降级。</span>
+            </span>
+          </label>
+        </div>
+
+        <!-- 区块 E：安检门结果展示（红/黄/绿灯卡片，平时隐藏） -->
+        <div id="handoff-gate-panel" class="handoff-gate-panel hidden"></div>
+
+        <div id="proj-modal-msg" class="muted-text mt-6"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 方案存取弹窗 -->
+  <div id="modal-scenario" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span>方案保存与读取</span>
+        <button class="icon-btn" id="btn-close-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>方案名称</label>
+          <input type="text" id="scenario-name-input" value="示范村调参方案_1" />
+        </div>
+        <div class="row-actions mt-8">
+          <button class="btn btn-primary btn-sm" id="btn-scen-download-json">下载方案 JSON 文件</button>
+          <button class="btn btn-accent btn-sm" id="btn-scen-save-server">保存到本地工作台目录</button>
+        </div>
+        <div class="divider"></div>
+        <div class="field">
+          <label>从本地读取方案 JSON 文件</label>
+          <input type="file" id="scenario-load-file" accept=".json" />
+        </div>
+        <div id="server-scenarios-wrap" class="mt-8 hidden">
+          <div class="card-subtitle">已保存在本地工作台的方案</div>
+          <div id="server-scenarios-list" class="edits-list"></div>
+        </div>
+        <div id="scenario-modal-msg" class="muted-text mt-6"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 标准纵断面 CAD 出图设置弹窗 -->
+  <div id="modal-zdm-export" class="modal-backdrop hidden">
+    <div class="modal-box modal-box-zdm">
+      <div class="modal-head">
+        <span>标准纵断面 CAD / DWG 成图设置</span>
+        <button class="icon-btn" id="btn-close-zdm-modal" title="关闭">✕</button>
+      </div>
+      <div class="modal-body zdm-modal-body">
+        <div class="zdm-section">
+          <div class="zdm-section-title">出图预设（内置 4 套 + 自建预设自动记忆）</div>
+          <div class="zdm-preset-bar">
+            <div class="zdm-preset-chips" id="zdm-preset-chips"></div>
+            <div class="zdm-preset-actions">
+              <input type="text" id="zdm-preset-name" class="zdm-preset-name-input" maxlength="24" placeholder="新预设名称，如：审计版" />
+              <button class="btn btn-sm" id="btn-zdm-save-preset" title="把当前完整配置另存为自定义预设">+ 另存为预设</button>
+              <button class="btn btn-sm" id="btn-zdm-reset-default" title="恢复标准版全部默认勾选与自动排版">恢复默认（标准版）</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="zdm-section">
+          <div class="zdm-section-title">图面曲线勾选（设计地面=原地面时仅绘一条地面线）</div>
+          <div class="zdm-check-list zdm-check-grid" id="zdm-curve-list"></div>
+          <div class="zdm-ref-head-row hidden" id="zdm-ref-head-row">
+            <label for="zdm-ref-head-input">水头参考线高度 (m)：</label>
+            <input type="number" id="zdm-ref-head-input" min="0" max="500" step="0.5" value="40" />
+            <span class="muted-text">沿管中心 + 该值绘制醒目虚线并标注「{N}m 参考线」</span>
+          </div>
+        </div>
+
+        <div class="zdm-section">
+          <div class="zdm-section-title">表头数据栏勾选（共 16 栏，勾选即出图）</div>
+          <div class="zdm-row-checks" id="zdm-row-list"></div>
+          <div class="zdm-row-summary" id="zdm-row-summary">当前表头总高：-- mm</div>
+        </div>
+
+        <div class="zdm-section zdm-adv-section">
+          <button class="zdm-adv-toggle" id="btn-zdm-adv-toggle" aria-expanded="false">
+            <span class="zdm-adv-caret">▸</span>
+            <span>高级排版设置（行高 / 字高 / 排序 — 默认自动适配）</span>
+          </button>
+          <div class="zdm-adv-body hidden" id="zdm-adv-body">
+            <div class="zdm-adv-head">
+              <span class="muted-text">留空 = 自动适配；输入有效正数则使用指定值</span>
+              <button class="btn btn-sm" id="btn-zdm-reset-auto">一键恢复自动适配</button>
+            </div>
+            <div class="zdm-adv-list" id="zdm-adv-list"></div>
+          </div>
+        </div>
+
+        <div class="zdm-section">
+          <div class="zdm-section-title">出图范围</div>
+          <div class="zdm-radio-group">
+            <label class="zdm-radio-card" for="zdm-scope-full">
+              <input type="radio" name="zdm-scope" id="zdm-scope-full" value="full_network" checked />
+              <span>全网成套出图（先主管，各支管按离起点距离换行，绝不重复画干段 · 推荐）</span>
+            </label>
+            <label class="zdm-radio-card" for="zdm-scope-current">
+              <input type="radio" name="zdm-scope" id="zdm-scope-current" value="current_path" />
+              <span>仅当前选中路径（起点 → 当前末端） <span id="zdm-current-path-label" class="mini-tag tag-info">--</span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="zdm-section">
+          <div class="zdm-section-title">图幅规格</div>
+          <div class="zdm-radio-row">
+            <label class="zdm-radio-card zdm-radio-inline" for="zdm-paper-a2">
+              <input type="radio" name="zdm-paper" id="zdm-paper-a2" value="A2" checked />
+              <span>标准 A2（594×420 mm · 参考图同款默认）</span>
+            </label>
+            <label class="zdm-radio-card zdm-radio-inline" for="zdm-paper-a3">
+              <input type="radio" name="zdm-paper" id="zdm-paper-a3" value="A3" />
+              <span>标准 A3（420×297 mm）</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="zdm-section">
+          <div class="zdm-section-title">纵横比例尺（支持下拉预设或直接手输任意正数）</div>
+          <div class="zdm-scale-grid">
+            <div class="field">
+              <label for="zdm-h-scale-preset">横向比例尺（默认 1:2000）</label>
+              <div class="zdm-scale-row">
+                <select id="zdm-h-scale-preset">
+                  <option value="200">1:200</option>
+                  <option value="500">1:500</option>
+                  <option value="1000">1:1000</option>
+                  <option value="2000" selected>1:2000 (默认)</option>
+                  <option value="5000">1:5000</option>
+                  <option value="10000">1:10000</option>
+                  <option value="custom">手动输入任意比例</option>
+                </select>
+                <div class="zdm-scale-input-wrap" title="可直接输入 10 ~ 100000 之间的任意正数比例分母">
+                  <span>1 :</span>
+                  <input type="number" id="zdm-h-scale-input" min="10" max="100000" step="any" value="2000" />
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="zdm-v-scale-preset">竖向比例尺（默认 1:200）</label>
+              <div class="zdm-scale-row">
+                <select id="zdm-v-scale-preset">
+                  <option value="2000">1:2000</option>
+                  <option value="1000">1:1000</option>
+                  <option value="500">1:500</option>
+                  <option value="200" selected>1:200 (默认)</option>
+                  <option value="100">1:100</option>
+                  <option value="50">1:50</option>
+                  <option value="custom">手动输入任意比例</option>
+                </select>
+                <div class="zdm-scale-input-wrap" title="可直接输入 10 ~ 100000 之间的任意正数比例分母">
+                  <span>1 :</span>
+                  <input type="number" id="zdm-v-scale-input" min="10" max="100000" step="any" value="200" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="zdm-section">
+          <div class="zdm-section-title">高级选项与输出格式</div>
+          <div class="zdm-check-list">
+            <label class="zdm-check-item" for="zdm-auto-adjust-v">
+              <input type="checkbox" id="zdm-auto-adjust-v" checked />
+              <span>遇陡坡允许单幅自动缓调竖向比例（防出框）</span>
+            </label>
+          </div>
+          <div class="zdm-radio-row mt-6">
+            <label class="zdm-radio-card zdm-radio-inline" for="zdm-fmt-dwg">
+              <input type="radio" name="zdm-format" id="zdm-fmt-dwg" value="dwg" checked />
+              <span>原生 AutoCAD DWG (推荐)</span>
+            </label>
+            <label class="zdm-radio-card zdm-radio-inline" for="zdm-fmt-dxf">
+              <input type="radio" name="zdm-format" id="zdm-fmt-dxf" value="dxf" />
+              <span>CAD DXF</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="zdm-note">
+          默认按参考图 14 图层规范、动态表头与空白标准图签生成，自动应用你当前的减压阀/管径/户数调参结果；
+          勾选的曲线、表头栏、排序、行高与字高会 100% 同步到单路径 DXF、单路径 DWG 与全网成套 DXF/DWG 全部通道。
+        </div>
+
+        <div id="zdm-export-status" class="zdm-status-box hidden"></div>
+        <div id="zdm-export-result" class="zdm-result-box hidden"></div>
+
+        <div class="zdm-footer-actions">
+          <button class="btn btn-primary" id="btn-zdm-start-export">开始生成并下载</button>
+          <button class="btn" id="btn-zdm-cancel">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D / 2D 高清卫星底图配置弹窗 -->
+  <div id="modal-basemap" class="modal-backdrop hidden">
+    <div class="modal-box modal-box-lg modal-box-basemap">
+      <div class="modal-head">
+        <span>🛰 3D / 2D 高清卫星底图配置</span>
+        <button class="icon-btn" id="btn-close-basemap-modal" title="关闭">✕</button>
+      </div>
+      <div class="modal-body basemap-modal-body">
+        <!-- 当前缓存状态卡 -->
+        <div id="basemap-status-card" class="basemap-status-card">
+          <div class="basemap-status-title">正在读取当前工程底图状态...</div>
+        </div>
+
+        <!-- 图源选择 -->
+        <div class="basemap-section">
+          <div class="basemap-section-title">影像图源</div>
+          <div class="basemap-source-grid" id="basemap-source-grid">
+            <label class="basemap-src-card active" data-src="esri">
+              <input type="radio" name="basemap-source" value="esri" checked />
+              <div>
+                <div class="basemap-src-name">Esri 全球高清卫星</div>
+                <div class="basemap-src-sub">免 Key · 默认推荐</div>
+              </div>
+            </label>
+            <label class="basemap-src-card" data-src="ovmap">
+              <input type="radio" name="basemap-source" value="ovmap" />
+              <div>
+                <div class="basemap-src-name">第三方自定义地图（.ovmap）</div>
+                <div class="basemap-src-sub">多图源 · GCJ-02 自动纠偏</div>
+              </div>
+            </label>
+            <label class="basemap-src-card" data-src="custom_xyz">
+              <input type="radio" name="basemap-source" value="custom_xyz" />
+              <div>
+                <div class="basemap-src-name">自定义 XYZ 瓦片</div>
+                <div class="basemap-src-sub">支持 {z}/{x}/{y}/{-y} · 可选纠偏</div>
+              </div>
+            </label>
+            <label class="basemap-src-card" data-src="geotiff">
+              <input type="radio" name="basemap-source" value="geotiff" />
+              <div>
+                <div class="basemap-src-name">本地 GeoTIFF 导入</div>
+                <div class="basemap-src-sub">无人机正射 / 世界文件</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 在线图源通用参数 -->
+        <div class="basemap-section" id="basemap-online-section">
+          <div class="basemap-section-title">在线拉取与投影参数（CGCS2000 高斯-克吕格正射重采样）</div>
+          <div class="basemap-grid-2">
+            <div class="field">
+              <label for="basemap-zoom">缩放级别</label>
+              <select id="basemap-zoom">
+                <option value="auto" selected>自动推荐（清晰度优先）</option>
+                <option value="14">14 级（广域地形）</option>
+                <option value="15">15 级（区域概览）</option>
+                <option value="16">16 级（镇村级）</option>
+                <option value="17">17 级（高清推荐）</option>
+                <option value="18">18 级（超清 · 小范围）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="basemap-cm">中央经线 (°E)</label>
+              <input type="number" id="basemap-cm" value="105" min="72" max="138" step="3" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 第三方 .ovmap 自定义地图专属区 -->
+        <div class="basemap-section hidden" id="basemap-ovmap-section">
+          <div class="basemap-section-head">
+            <span class="basemap-section-title">第三方自定义地图（.ovmap 图源包）</span>
+            <div class="basemap-ovmap-actions">
+              <input type="file" id="basemap-ovmap-file" accept=".ovmap" class="hidden" />
+              <button class="btn btn-xs btn-accent" type="button" id="btn-basemap-ovmap-import">导入 .ovmap 文件</button>
+              <button class="btn btn-xs" type="button" id="btn-basemap-ovmap-clear" disabled>清空导入</button>
+            </div>
+          </div>
+          <div id="basemap-ovmap-summary" class="basemap-ovmap-summary">尚未导入 .ovmap 文件，请点击右上角「导入 .ovmap 文件」。</div>
+          <div id="basemap-ovmap-picker" class="basemap-ovmap-picker hidden">
+            <div class="field">
+              <label for="basemap-ovmap-filter">关键词过滤图源</label>
+              <input type="text" id="basemap-ovmap-filter" placeholder="输入关键词筛选（如：高德 / 腾讯 / 谷歌 / 卫星 / WGS84 / GCJ-02）" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="basemap-ovmap-select">选择图源（自动识别 WGS84 / GCJ-02 纠偏与 512px 象限对齐）</label>
+              <select id="basemap-ovmap-select"></select>
+            </div>
+            <div id="basemap-ovmap-detail" class="basemap-ovmap-detail"></div>
+          </div>
+          <details id="basemap-ovmap-skipped-box" class="basemap-ovmap-skipped hidden">
+            <summary id="basemap-ovmap-skipped-summary">已跳过 0 条私有协议图源</summary>
+            <ul id="basemap-ovmap-skipped-list"></ul>
+          </details>
+          <div class="muted-text">隐私与存储说明：.ovmap 图源配置仅存于本机浏览器 localStorage（绝不落盘至服务端或分享包）；下载的原始瓦块默认持久化保存在当前工程源目录的 <code>basemap_tiles/</code> 中，二次加载零网络请求秒开。</div>
+        </div>
+
+        <!-- 自定义 XYZ 专属区 -->
+        <div class="basemap-section hidden" id="basemap-xyz-section">
+          <div class="basemap-section-title">自定义 XYZ / TMS 瓦片模板</div>
+          <div class="field">
+            <label for="basemap-custom-url">瓦片 URL 模板</label>
+            <input type="text" id="basemap-custom-url" placeholder="https://example.com/tiles/{z}/{x}/{y}.png" autocomplete="off" />
+            <div class="muted-text mt-4">支持占位符 <code>{z}</code>、<code>{x}</code>、<code>{y}</code>、<code>{-y}</code>（TMS 反转）与 <code>{s}</code>；模板仅存于本机浏览器。</div>
+          </div>
+          <label class="basemap-check-line mt-6">
+            <input type="checkbox" id="basemap-xyz-gcj02" />
+            <span>启用 GCJ-02 火星坐标自动纠偏（高德 / 腾讯 / 国内谷歌图源请勾选）</span>
+          </label>
+        </div>
+
+        <!-- 本地 GeoTIFF 专属区 -->
+        <div class="basemap-section hidden" id="basemap-geotiff-section">
+          <div class="basemap-section-title">本地地理配准影像导入（最大 64 MB）</div>
+          <div class="basemap-grid-2">
+            <div class="field">
+              <label for="basemap-geotiff-file">影像文件（.tif / .tiff / .jpg / .png）</label>
+              <input type="file" id="basemap-geotiff-file" accept=".tif,.tiff,.jpg,.jpeg,.png" />
+            </div>
+            <div class="field">
+              <label for="basemap-worldfile-file">可选世界文件（.tfw / .jgw / .pgw）</label>
+              <input type="file" id="basemap-worldfile-file" accept=".tfw,.jgw,.pgw,.wld,.txt" />
+            </div>
+          </div>
+          <div class="field mt-6">
+            <label>可选：手动指定 CGCS2000 四角范围（留空则自动读取 GeoTIFF 标签或世界文件）</label>
+            <div class="basemap-bounds-grid">
+              <input type="number" id="basemap-manual-xmin" step="any" placeholder="X_min (东向最小)" />
+              <input type="number" id="basemap-manual-ymin" step="any" placeholder="Y_min (北向最小)" />
+              <input type="number" id="basemap-manual-xmax" step="any" placeholder="X_max (东向最大)" />
+              <input type="number" id="basemap-manual-ymax" step="any" placeholder="Y_max (北向最大)" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 实时坐标微调区 -->
+        <div class="basemap-section">
+          <div class="basemap-section-head">
+            <span class="basemap-section-title">实时坐标微调（无需重下瓦片，3D / 2D 即时生效）</span>
+            <button class="btn btn-xs" type="button" id="btn-basemap-reset-nudge">一键归零</button>
+          </div>
+          <div class="basemap-grid-2">
+            <div class="field">
+              <label for="basemap-dx">ΔX 东向偏移 (m)</label>
+              <input type="number" id="basemap-dx" value="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="basemap-dy">ΔY 北向偏移 (m)</label>
+              <input type="number" id="basemap-dy" value="0" step="1" />
+            </div>
+          </div>
+        </div>
+
+        <div id="basemap-modal-msg" class="basemap-msg-box hidden"></div>
+
+        <div class="basemap-footer-actions">
+          <label class="basemap-clear-tiles-opt" title="默认仅清除合成预览缓存，保留源文件夹 basemap_tiles/ 原始瓦块；勾选此项将连同已下载原始瓦块一并删除">
+            <input type="checkbox" id="basemap-clear-tiles-chk" />
+            <span>清除时连同删除原始瓦块</span>
+          </label>
+          <div class="basemap-footer-btns">
+            <button class="btn btn-primary" id="btn-basemap-fetch">拉取并加载卫星底图</button>
+            <button class="btn btn-danger-outline" id="btn-basemap-clear" title="默认仅清除合成底图预览缓存，保留源文件夹内已下载的原始瓦块">清除底图缓存</button>
+            <button class="btn" id="btn-basemap-cancel">关闭</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局消息 Toast -->
+  <div id="toast-container"></div>
+
+  <!-- 本地离线依赖（非 ES Module，确保双击 file:// 零 CORS 报错） -->
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script src="solver.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

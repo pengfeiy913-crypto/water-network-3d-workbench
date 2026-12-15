@@ -1,0 +1,23 @@
+{
+  "active_project_id": "demo_village_v1",
+  "projects": [
+    {
+      "id": "demo_village_v1",
+      "name": "山区示范村供水管网 3D 水力工作台（演示基准）",
+      "short_name": "山区示范村",
+      "bundle_path": "data/workbench_bundle.json",
+      "source_model_path": "内置演示工程/demo_village/network_model.json",
+      "source_dir": "内置演示工程/demo_village",
+      "source_type": "builtin",
+      "baseline_hash": "a08bb3476323fe8f",
+      "node_count": 350,
+      "pipe_count": 349,
+      "total_hh": 478,
+      "gcd_source": "gcd_tsv",
+      "pipe_geom_source": "model_verts",
+      "compat_notes": [],
+      "is_builtin": true,
+      "imported_at": "2026-12-15T14:28:50Z"
+    }
+  ]
+}

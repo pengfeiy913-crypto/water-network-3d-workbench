@@ -1,0 +1,31 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+
+# Third-party map packages & cached satellite tiles (never commit)
+*.ovmap
+data/basemap_tiles/
+data/basemap_cache/*
+!data/basemap_cache/.gitkeep
+
+# Local backups & generated exports
+data/_backup/
+exports/*
+!exports/.gitkeep
+
+# Local environment & private configs
+.env
+.env.*
+*.local.json
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
